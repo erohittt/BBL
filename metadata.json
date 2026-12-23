@@ -1,0 +1,6 @@
+{
+  "name": "Shree Bake Bihari Library",
+  "description": "Smart library management app with Student & Admin portals, 80-seat map, live GPS geofenced presence, UPI fee tracking, QR check-in, and Gemini AI Study Mentor & Admin Desk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

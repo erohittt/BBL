@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marks a Firebase Auth UID as a library administrator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Verified admin email address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when admin marker was created." }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "LibraryConfig": {
+      "title": "LibraryConfig",
+      "description": "Global library branding, timing, UPI, and monthly fee configuration.",
+      "type": "object",
+      "properties": {
+        "libraryName": { "type": "string" },
+        "openTime": { "type": "string" },
+        "closeTime": { "type": "string" },
+        "upiId": { "type": "string" },
+        "monthlyFee": { "type": "integer" },
+        "studentSequence": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["libraryName", "openTime", "closeTime", "upiId", "monthlyFee", "studentSequence", "updatedAt"]
+    },
+    "SeatSlot": {
+      "title": "SeatSlot",
+      "description": "Non-PII live seat occupancy record for the 80-seat library floor plan.",
+      "type": "object",
+      "properties": {
+        "seatNumber": { "type": "integer" },
+        "occupied": { "type": "boolean" },
+        "ownerUid": { "type": "string", "description": "Firebase UID holding this seat, or empty string if free." },
+        "inside": { "type": "boolean", "description": "True when the occupant is currently inside the library geofence." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["seatNumber", "occupied", "ownerUid", "inside", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Private student profile containing PII, assigned seat, fee discount, and live attendance status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "studentId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "aadhaar": { "type": "string" },
+        "dob": { "type": "string" },
+        "address": { "type": "string" },
+        "guardian": { "type": "string" },
+        "guardianPhone": { "type": "string" },
+        "exam": { "type": "string" },
+        "seat": { "type": "integer" },
+        "discount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "locationStatus": { "type": "string", "enum": ["Active", "Inactive"] },
+        "lastDistanceMeters": { "type": "integer" },
+        "locationError": { "type": "string" },
+        "lastLocationAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "studentId", "name", "phone", "discount", "active", "role", "locationStatus", "createdAt", "updatedAt"]
+    },
+    "StudentInvite": {
+      "title": "StudentInvite",
+      "description": "Admin pre-registration invite keyed by email so a student receives assigned seat and discount upon Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "studentId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "aadhaar": { "type": "string" },
+        "dob": { "type": "string" },
+        "address": { "type": "string" },
+        "guardian": { "type": "string" },
+        "guardianPhone": { "type": "string" },
+        "exam": { "type": "string" },
+        "seat": { "type": "integer" },
+        "discount": { "type": "integer" },
+        "claimed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "studentId", "name", "phone", "discount", "claimed", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Student fee payment request or admin-recorded desk/cash payment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "amount": { "type": "integer" },
+        "reference": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentId", "studentName", "amount", "reference", "status", "createdAt", "updatedAt"]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "Library notice board announcement posted by admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "category", "pinned", "createdAt", "updatedAt"]
+    },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "GPS or QR check-in/check-out audit event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "distanceMeters": { "type": "integer" },
+        "source": { "type": "string", "enum": ["GPS", "QR"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentId", "studentName", "status", "source", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role allowlist markers."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/LibraryConfig" },
+      "description": "Global library config document (config/library)."
+    },
+    "/seats/{seatId}": {
+      "schema": { "$ref": "#/entities/SeatSlot" },
+      "description": "Live non-PII occupancy map for seats 1..80."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Private student profiles keyed by Firebase Auth UID."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StudentInvite" },
+      "description": "Admin pre-registration invites matched by verified Google email."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Fee payments submitted by students or recorded by admin."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Library notice board announcements."
+    },
+    "/attendance_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AttendanceLog" },
+      "description": "Immutable attendance check-in/out audit logs."
+    }
+  }
+}

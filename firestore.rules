@@ -1,0 +1,342 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasVerifiedEmail(email) {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == email;
+    }
+
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail('rohitprajspati4@gmail.com');
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidAdminMarker(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLibraryConfig(data) {
+      return data.libraryName is string && data.libraryName.size() >= 2 && data.libraryName.size() <= 120 &&
+        data.openTime is string && data.openTime.size() >= 2 && data.openTime.size() <= 40 &&
+        data.closeTime is string && data.closeTime.size() >= 2 && data.closeTime.size() <= 40 &&
+        data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 120 &&
+        data.monthlyFee is int && data.monthlyFee >= 1 && data.monthlyFee <= 100000 &&
+        data.studentSequence is int && data.studentSequence >= 0 && data.studentSequence <= 1000000 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSeatSlot(data) {
+      return data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 80 &&
+        data.occupied is bool &&
+        data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        data.inside is bool &&
+        (data.occupied == true || (data.ownerUid == '' && data.inside == false)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        isOptionalString(data, 'aadhaar', 20) &&
+        isOptionalString(data, 'dob', 30) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'guardian', 120) &&
+        isOptionalString(data, 'guardianPhone', 20) &&
+        isOptionalString(data, 'exam', 100) &&
+        isOptionalInt(data, 'seat', 1, 80) &&
+        data.discount is int && data.discount >= 0 && data.discount <= 100000 &&
+        data.active is bool &&
+        data.role in ['student', 'admin'] &&
+        data.locationStatus in ['Active', 'Inactive'] &&
+        isOptionalInt(data, 'lastDistanceMeters', 0, 25000000) &&
+        isOptionalString(data, 'locationError', 300) &&
+        isOptionalInt(data, 'lastLocationAtMillis', 0, 4102444800000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLocationUpdate(data) {
+      return data.locationStatus in ['Active', 'Inactive'] &&
+        isOptionalInt(data, 'lastDistanceMeters', 0, 25000000) &&
+        isOptionalString(data, 'locationError', 300) &&
+        isOptionalInt(data, 'lastLocationAtMillis', 0, 4102444800000) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentInvite(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        isOptionalString(data, 'aadhaar', 20) &&
+        isOptionalString(data, 'dob', 30) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'guardian', 120) &&
+        isOptionalString(data, 'guardianPhone', 20) &&
+        isOptionalString(data, 'exam', 100) &&
+        isOptionalInt(data, 'seat', 1, 80) &&
+        data.discount is int && data.discount >= 0 && data.discount <= 100000 &&
+        data.claimed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.amount is int && data.amount >= 1 && data.amount <= 100000 &&
+        data.reference is string && data.reference.size() >= 3 && data.reference.size() <= 100 &&
+        isOptionalString(data, 'note', 300) &&
+        data.status in ['Pending', 'Approved', 'Rejected'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt) &&
+        (!('reviewedAt' in data) || data.reviewedAt == null || isValidTimestamp(data.reviewedAt));
+    }
+
+    function isValidNoticeItem(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 2000 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.pinned is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendanceLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.status in ['Active', 'Inactive'] &&
+        isOptionalInt(data, 'distanceMeters', 0, 25000000) &&
+        data.source in ['GPS', 'QR'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // ---- 1. Admin Markers ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminMarker(incoming()) &&
+        incoming().keys().hasAll(['email', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'createdAt']);
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminMarker(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ---- 2. Library Config (shared read, admin write) ----
+    match /config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && configId == 'library' && isValidLibraryConfig(incoming()) &&
+        incoming().keys().hasAll(['libraryName', 'openTime', 'closeTime', 'upiId', 'monthlyFee', 'studentSequence', 'updatedAt']) &&
+        incoming().keys().hasOnly(['libraryName', 'openTime', 'closeTime', 'upiId', 'monthlyFee', 'studentSequence', 'updatedAt']);
+      allow update: if isAdmin() && configId == 'library' && isValidLibraryConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['libraryName', 'openTime', 'closeTime', 'upiId', 'monthlyFee', 'studentSequence', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---- 3. Public Non-PII 80-Seat Floor Plan ----
+    match /seats/{seatId} {
+      allow get: if isSignedIn() && isValidId(seatId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(seatId) && isValidSeatSlot(incoming()) &&
+        incoming().keys().hasAll(['seatNumber', 'occupied', 'ownerUid', 'inside', 'updatedAt']) &&
+        incoming().keys().hasOnly(['seatNumber', 'occupied', 'ownerUid', 'inside', 'updatedAt']) &&
+        string(incoming().seatNumber) == seatId &&
+        (
+          isAdmin() ||
+          (incoming().occupied == true && incoming().ownerUid == request.auth.uid)
+        );
+      allow update: if isSignedIn() && isValidId(seatId) && isValidSeatSlot(incoming()) &&
+        incoming().seatNumber == existing().seatNumber &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['occupied', 'ownerUid', 'inside', 'updatedAt']) &&
+        (
+          // Admin full seat management
+          isAdmin() ||
+          // Student claiming a currently free seat
+          (existing().occupied == false && incoming().occupied == true && incoming().ownerUid == request.auth.uid) ||
+          // Student releasing their own seat
+          (existing().ownerUid == request.auth.uid && incoming().occupied == false && incoming().ownerUid == '' && incoming().inside == false) ||
+          // Student updating their own inside presence indicator
+          (existing().ownerUid == request.auth.uid && incoming().ownerUid == existing().ownerUid && incoming().occupied == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['inside', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // ---- 4. Private Student Profiles (PII strictly isolated) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isValidStudentProfile(incoming()) &&
+        incoming().keys().hasAll(['uid', 'email', 'studentId', 'name', 'phone', 'discount', 'active', 'role', 'locationStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'studentId', 'name', 'phone', 'aadhaar', 'dob', 'address', 'guardian', 'guardianPhone', 'exam', 'seat', 'discount', 'active', 'role', 'locationStatus', 'lastDistanceMeters', 'locationError', 'lastLocationAtMillis', 'createdAt', 'updatedAt']) &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().uid == request.auth.uid &&
+            incoming().role == 'student' &&
+            incoming().active == true &&
+            incoming().discount == 0 &&
+            (!('seat' in incoming()) || incoming().seat == null)
+          )
+        );
+      allow update: if isSignedIn() && isValidId(userId) && (
+        (
+          isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'locationStatus', 'lastDistanceMeters', 'locationError', 'lastLocationAtMillis', 'updatedAt'
+          ]) &&
+          isValidLocationUpdate(incoming())
+        ) ||
+        (
+          isValidStudentProfile(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().role == existing().role &&
+              incoming().active == existing().active &&
+              incoming().discount == existing().discount &&
+              incoming().studentId == existing().studentId &&
+              incoming().email == existing().email &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'phone', 'dob', 'address', 'guardian', 'guardianPhone', 'exam',
+                'seat', 'locationStatus', 'lastDistanceMeters', 'locationError', 'lastLocationAtMillis', 'updatedAt'
+              ])
+            )
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---- 5. Admin Pre-Registration Invites (Matched by Verified Google Email) ----
+    match /invites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        isAdmin() ||
+        hasVerifiedEmail(existing().email)
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        resource.data.email == request.auth.token.email.lower()
+      );
+      allow create: if isAdmin() && isValidId(inviteId) && isValidStudentInvite(incoming()) &&
+        incoming().keys().hasAll(['email', 'studentId', 'name', 'phone', 'discount', 'claimed', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['email', 'studentId', 'name', 'phone', 'aadhaar', 'dob', 'address', 'guardian', 'guardianPhone', 'exam', 'seat', 'discount', 'claimed', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(inviteId) && isValidStudentInvite(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email &&
+        (
+          isAdmin() ||
+          (
+            hasVerifiedEmail(existing().email) &&
+            existing().claimed == false &&
+            incoming().claimed == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    // ---- 6. Fee Payment Records ----
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidPaymentRecord(incoming()) &&
+        incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'amount', 'reference', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'amount', 'reference', 'note', 'status', 'createdAt', 'updatedAt', 'reviewedAt']) &&
+        (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().status == 'Pending' && !('reviewedAt' in incoming()))
+        );
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPaymentRecord(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'reviewedAt', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // ---- 7. Library Notice Board ----
+    match /notices/{noticeId} {
+      allow get: if isSignedIn() && isValidId(noticeId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(noticeId) && isValidNoticeItem(incoming()) &&
+        incoming().keys().hasAll(['title', 'message', 'category', 'pinned', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'message', 'category', 'pinned', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(noticeId) && isValidNoticeItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'category', 'pinned', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(noticeId);
+    }
+
+    // ---- 8. Immutable Attendance Logs ----
+    match /attendance_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(logId) && isValidAttendanceLog(incoming()) &&
+        incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'status', 'source', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'status', 'distanceMeters', 'source', 'createdAt']) &&
+        (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}
