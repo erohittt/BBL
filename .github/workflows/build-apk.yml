@@ -22,19 +22,22 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: false
 
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
-
-      - name: Restore debug signing keystore
+      - name: Create debug signing keystore
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
-          else
-            echo "ERROR: debug.keystore.base64 not found."
-            exit 1
-          fi
+          keytool -genkeypair -noprompt \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -keystore debug.keystore \
+            -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
