@@ -49,59 +49,80 @@ jobs:
             echo "WARNING: sdkmanager not found under $SDK_ROOT; relying on preinstalled SDK."
           fi
 
-          # Ensure standard Google Android SDK license hashes exist so Gradle can auto-install compileSdk 37 if needed
           mkdir -p "$SDK_ROOT/licenses"
           grep -q "24333f8a63b6825ea9c5514f83c2829b004d1fee" "$SDK_ROOT/licenses/android-sdk-license" 2>/dev/null || \
             printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" >> "$SDK_ROOT/licenses/android-sdk-license"
           grep -q "84831b9409646a918e30573bab4c9c91346d8abd" "$SDK_ROOT/licenses/android-sdk-preview-license" 2>/dev/null || \
             printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" >> "$SDK_ROOT/licenses/android-sdk-preview-license"
 
-      - name: Restore Firebase config and signing keystore
+      - name: Preflight verify secrets and restore Firebase config & keystore
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            echo "Restoring debug.keystore from debug.keystore.base64..."
-            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "Restoring debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64..."
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            echo "debug.keystore.base64 not found in repo; generating debug.keystore..."
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
+          MISSING=0
 
           if [ ! -f app/google-services.json ]; then
             if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              echo "Restoring app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON..."
               mkdir -p app
               if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '{'; then
                 printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
               else
                 printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\n\r ' | base64 -d > app/google-services.json
               fi
+              echo "Restored app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON."
             else
-              echo "ERROR: app/google-services.json is missing! Add it as GitHub secret GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions)."
-              exit 1
+              echo "ERROR: Missing Repository secret GOOGLE_SERVICES_JSON."
+              echo "  -> Settings -> Secrets and variables -> Actions -> Repository secrets -> New repository secret"
+              echo "  -> Copy full contents of app/google-services.json from AI Studio."
+              MISSING=1
             fi
           fi
-          echo "app/google-services.json: PRESENT"
+
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored debug.keystore from repository debug.keystore.base64."
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
+          elif [ ! -f debug.keystore ]; then
+            echo "ERROR: Missing Repository secret DEBUG_KEYSTORE_BASE64."
+            echo "  -> Settings -> Secrets and variables -> Actions -> Repository secrets -> New repository secret"
+            echo "  -> Copy full contents of debug.keystore.base64 from AI Studio."
+            echo "  -> Required so Google Sign-In matches the exact SHA-1/SHA-256 registered in Firebase."
+            MISSING=1
+          fi
+
+          if [ "$MISSING" -ne 0 ]; then
+            echo "Preflight check failed. Add the missing Repository secrets above, then click Re-run all jobs."
+            exit 1
+          fi
+
+          python3 -c '
+          import json, sys
+          try:
+              data = json.load(open("app/google-services.json", encoding="utf-8"))
+          except Exception as exc:
+              print("ERROR: app/google-services.json is not valid JSON:", exc)
+              sys.exit(1)
+          clients = data.get("client") or []
+          oauth_total = sum(len(c.get("oauth_client") or []) for c in clients)
+          if not clients or oauth_total == 0:
+              print("ERROR: app/google-services.json is missing Firebase client/oauth_client entries needed for Google Sign-In.")
+              sys.exit(1)
+          print(f"Firebase JSON check OK (clients={len(clients)}, oauth_clients={oauth_total}).")
+          '
+
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Print APK summary
+        run: ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
